@@ -3,17 +3,27 @@ import http from "node:http";
 import express from "express";
 import { WebSocketServer } from "ws";
 import { config } from "./config";
+import { store } from "./store";
 import { handleRelayConnection } from "./relay/handler";
 import { siteRouter } from "./routes/site";
 import { dashboardRouter } from "./routes/dashboard";
 import { voiceRouter } from "./twilio/voice";
 
 const app = express();
+// Behind Render's proxy so req.protocol/host reflect the public URL.
+app.set("trust proxy", true);
 // Twilio posts webhooks as application/x-www-form-urlencoded.
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 
-app.get("/health", (_req, res) => res.json({ ok: true, mockAgent: config.mockAgent, model: config.geminiModel }));
+app.get("/health", (_req, res) =>
+  res.json({
+    ok: true,
+    mockAgent: config.mockAgent,
+    model: config.geminiModel,
+    db: process.env.DATABASE_URL ? "postgres" : "json",
+  }),
+);
 app.use(voiceRouter());
 app.use(siteRouter());
 app.use(dashboardRouter());
@@ -44,7 +54,10 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: "/ws" });
 wss.on("connection", (ws) => handleRelayConnection(ws));
 
-server.listen(config.port, () => {
-  console.log(`SiteOnCall listening on :${config.port} (mockAgent=${config.mockAgent}, model=${config.geminiModel})`);
-  console.log(`Dashboard: http://localhost:${config.port}/dashboard`);
+// Load persisted sites/calls first (Postgres when DATABASE_URL is set), then listen.
+store.init().then(() => {
+  server.listen(config.port, () => {
+    console.log(`SiteOnCall listening on :${config.port} (mockAgent=${config.mockAgent}, model=${config.geminiModel})`);
+    console.log(`Dashboard: http://localhost:${config.port}/dashboard`);
+  });
 });

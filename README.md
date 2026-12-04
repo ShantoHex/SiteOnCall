@@ -65,6 +65,7 @@ siteoncall/
 │       └── dashboard.ts     # GET /dashboard + live transcript/tool calls
 ├── scripts/
 │   └── test-relay.ts        # simulates a ConversationRelay session (no real call)
+├── render.yaml           # Render Blueprint: free web service + free PostgreSQL
 ├── .env.example
 ├── LICENSE (MIT)
 └── README.md
@@ -136,13 +137,18 @@ This starts the server in `MOCK_AGENT` mode, opens a WebSocket, and simulates a 
 
 The app needs a **persistent** server (the ConversationRelay WebSocket stays open for the whole call), so deploy it on Render or Railway — not on serverless/Vercel.
 
+The repo ships a `render.yaml` Blueprint: a free Web Service plus a free PostgreSQL database (sites and calls persist in Postgres when `DATABASE_URL` is set; otherwise the app falls back to a local JSON file, which Render's free tier wipes on every deploy).
+
 1. Push this repo to GitHub.
-2. Render dashboard → **New → Web Service** → pick the repo.
-3. **Build Command**: `npm install && npm run build`
-4. **Start Command**: `npm start`
-5. Add environment variables (same keys as `.env`): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `PUBLIC_BASE_URL` (set to the Render URL, e.g. `https://siteoncall.onrender.com`).
-6. Deploy. Note: the Render free tier sleeps after inactivity — use a paid instance (or a keep-alive ping) so calls always connect.
-7. Point the Twilio number's voice webhook at `https://<your-app>.onrender.com/voice` (see above).
+2. Render dashboard → **New → Blueprint** → pick the repo → **Apply**. This creates the `siteoncall` web service and the `siteoncall-db` database, with `DATABASE_URL` wired up automatically.
+3. When prompted (or later under **Environment**), set the secrets: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `GEMINI_API_KEY`. `NODE_ENV=production`, `PUBLIC_BASE_URL=https://siteoncall.onrender.com`, and `GEMINI_MODEL=gemini-2.5-flash` are already in `render.yaml`.
+4. Deploy. In production, `/voice` refuses unauthenticated requests: `TWILIO_AUTH_TOKEN` must be set (the webhook returns 503 without it) and Twilio signature validation is always enforced.
+5. Point the Twilio number's voice webhook at `https://siteoncall.onrender.com/voice` (HTTP POST).
+
+Notes:
+- The Render free tier sleeps after inactivity — use a paid instance (or a keep-alive ping) so calls always connect.
+- Render's free PostgreSQL expires after 90 days — renew/recreate it from the dashboard before then if the demo is still live.
+- If Render gives the service a different domain than `siteoncall.onrender.com`, update `PUBLIC_BASE_URL` in the dashboard to the real URL (the TwiML WebSocket URL and SMS preview links come from it).
 
 ## Demo
 

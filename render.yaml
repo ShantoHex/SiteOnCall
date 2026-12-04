@@ -1,0 +1,33 @@
+# Render Blueprint: free Web Service + free PostgreSQL for SiteOnCall.
+# Apply from the Render dashboard (New -> Blueprint) using repo ShantoHex/SiteOnCall.
+# The free PostgreSQL database expires after 90 days (Render free tier);
+# renew/recreate it from the dashboard before then if the demo is still live.
+services:
+  - type: web
+    name: siteoncall
+    env: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PUBLIC_BASE_URL
+        value: https://siteoncall.onrender.com
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_PHONE_NUMBER
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: siteoncall-db
+          property: connectionString
+databases:
+  - name: siteoncall-db
+    plan: free

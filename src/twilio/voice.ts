@@ -13,8 +13,16 @@ export function voiceRouter(): Router {
   const r = Router();
 
   r.post("/voice", (req, res) => {
+    const isProduction = process.env.NODE_ENV === "production";
+    // In production the webhook must be authenticated — fail closed without a token.
+    if (isProduction && !config.twilioAuthToken) {
+      console.error("[voice] TWILIO_AUTH_TOKEN not set in production — refusing webhook");
+      return res.status(503).type("text/plain").send("Service not configured.");
+    }
     // Validate the Twilio signature so only Twilio can trigger this webhook.
-    if (config.validateTwilioSignature && config.twilioAuthToken) {
+    // In production validation is always enforced, even if the flag is off.
+    const enforce = config.validateTwilioSignature || isProduction;
+    if (enforce && config.twilioAuthToken) {
       const signature = req.headers["x-twilio-signature"] as string | undefined;
       const url = config.publicBaseUrl
         ? `${config.publicBaseUrl}/voice`
@@ -28,7 +36,10 @@ export function voiceRouter(): Router {
       console.warn("[voice] TWILIO_AUTH_TOKEN not set — skipping signature validation (dev only).");
     }
 
-    const wsUrl = relayWsUrl();
+    // Prefer the configured public URL; fall back to this request's origin
+    // so the TwiML never points at ws://localhost in production.
+    const requestOrigin = `${req.protocol}://${req.get("host")}`;
+    const wsUrl = relayWsUrl(requestOrigin);
     const twiml =
       `<?xml version="1.0" encoding="UTF-8"?>` +
       `<Response><Connect><ConversationRelay url="${wsUrl}" welcomeGreeting="${WELCOME_GREETING}" /></Connect></Response>`;
